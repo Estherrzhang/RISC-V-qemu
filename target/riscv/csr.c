@@ -263,6 +263,62 @@ static RISCVException sscofpmf_32(CPURISCVState *env, int csrno)
     return sscofpmf(env, csrno);
 }
 
+/* Sscucnt extension predicates */
+static RISCVException sscucnt_any(CPURISCVState *env, int csrno)
+{
+    if (!riscv_cpu_cfg(env)->ext_sscucnt) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException sscucnt_any32(CPURISCVState *env, int csrno)
+{
+    if (riscv_cpu_mxl(env) != MXL_RV32) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return sscucnt_any(env, csrno);
+}
+
+static RISCVException sscucnt_ctr(CPURISCVState *env, int csrno)
+{
+    if (!riscv_cpu_cfg(env)->ext_sscucnt) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+
+    /* Determine which counter bit to check */
+    uint32_t ctr_bit;
+    if (csrno == CSR_CORECYC || csrno == CSR_CORECYCH) {
+        ctr_bit = CUCNTEN_CORECYC;
+    } else {
+        ctr_bit = CUCNTEN_ACTTIME;
+    }
+
+    if (env->debugger) {
+        return RISCV_EXCP_NONE;
+    }
+
+    /* M-mode access control */
+    if (env->priv < PRV_M && !(env->mcucnten & ctr_bit)) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+
+    /* Virtual mode access control */
+    if (env->virt_enabled && !(env->hcucnten & ctr_bit)) {
+        return RISCV_EXCP_VIRT_INSTRUCTION_FAULT;
+    }
+
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException sscucnt_ctr32(CPURISCVState *env, int csrno)
+{
+    if (riscv_cpu_mxl(env) != MXL_RV32) {
+        return RISCV_EXCP_ILLEGAL_INST;
+    }
+    return sscucnt_ctr(env, csrno);
+}
+
 static RISCVException smcntrpmf(CPURISCVState *env, int csrno)
 {
     if (!riscv_cpu_cfg(env)->ext_smcntrpmf) {
@@ -5889,6 +5945,103 @@ bool riscv_csr_is_vpu(int csrno)
  * Control and Status Register function table
  * riscv_csr_operations::predicate() must be provided for an implemented CSR
  */
+/* Sscucnt read/write handlers */
+static RISCVException read_mcorecyc(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    /*
+     * In QEMU, mcorecyc counts host ticks when the vCPU is running.
+     * WFI halts the vCPU, so ticks naturally pause during idle.
+     */
+    *val = (target_ulong)cpu_get_host_ticks();
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_mcorecych(CPURISCVState *env, int csrno,
+                                     target_ulong *val)
+{
+    *val = (target_ulong)(cpu_get_host_ticks() >> 32);
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_macttime(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    /*
+     * macttime increments at a fixed reference frequency.
+     * Use the same time source as the architectural time CSR.
+     */
+    if (env->rdtime_fn) {
+        *val = (target_ulong)env->rdtime_fn(env->rdtime_fn_arg);
+    } else {
+        *val = (target_ulong)cpu_get_host_ticks();
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_macttimeh(CPURISCVState *env, int csrno,
+                                     target_ulong *val)
+{
+    if (env->rdtime_fn) {
+        *val = (target_ulong)(env->rdtime_fn(env->rdtime_fn_arg) >> 32);
+    } else {
+        *val = (target_ulong)(cpu_get_host_ticks() >> 32);
+    }
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_mcucnten(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    *val = env->mcucnten;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_mcucnten(CPURISCVState *env, int csrno,
+                                     target_ulong val, uintptr_t ra)
+{
+    env->mcucnten = val & CUCNTEN_ALL;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_hcucnten(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    *val = env->hcucnten;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException write_hcucnten(CPURISCVState *env, int csrno,
+                                     target_ulong val, uintptr_t ra)
+{
+    env->hcucnten = val & CUCNTEN_ALL;
+    return RISCV_EXCP_NONE;
+}
+
+static RISCVException read_corecyc(CPURISCVState *env, int csrno,
+                                   target_ulong *val)
+{
+    return read_mcorecyc(env, csrno, val);
+}
+
+static RISCVException read_corecych(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    return read_mcorecych(env, csrno, val);
+}
+
+static RISCVException read_acttime(CPURISCVState *env, int csrno,
+                                   target_ulong *val)
+{
+    return read_macttime(env, csrno, val);
+}
+
+static RISCVException read_acttimeh(CPURISCVState *env, int csrno,
+                                    target_ulong *val)
+{
+    return read_macttimeh(env, csrno, val);
+}
+
 riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
     /* User Floating-Point CSRs */
     [CSR_FFLAGS]   = { "fflags",   fs,     read_fflags,  write_fflags },
@@ -6497,6 +6650,21 @@ riscv_csr_operations csr_ops[CSR_TABLE_SIZE] = {
     [CSR_MCOUNTINHIBIT]  = { "mcountinhibit",  any, read_mcountinhibit,
                              write_mcountinhibit,
                              .min_priv_ver = PRIV_VERSION_1_11_0       },
+
+
+    /* Sscucnt: CPU Utilization Counters */
+    [CSR_MCORECYC]  = { "mcorecyc",  sscucnt_any,   read_mcorecyc  },
+    [CSR_MACTTIME]  = { "macttime",  sscucnt_any,   read_macttime  },
+    [CSR_MCORECYCH] = { "mcorecych", sscucnt_any32, read_mcorecych },
+    [CSR_MACTTIMEH] = { "macttimeh", sscucnt_any32, read_macttimeh },
+    [CSR_MCUCNTEN]  = { "mcucnten",  sscucnt_any,   read_mcucnten,
+                        write_mcucnten },
+    [CSR_HCUCNTEN]  = { "hcucnten",  sscucnt_any,   read_hcucnten,
+                        write_hcucnten },
+    [CSR_CORECYC]   = { "corecyc",   sscucnt_ctr,   read_corecyc   },
+    [CSR_ACTTIME]   = { "acttime",   sscucnt_ctr,   read_acttime   },
+    [CSR_CORECYCH]  = { "corecych",  sscucnt_ctr32, read_corecych  },
+    [CSR_ACTTIMEH]  = { "acttimeh",  sscucnt_ctr32, read_acttimeh  },
 
     [CSR_MCYCLECFG]      = { "mcyclecfg",   smcntrpmf, read_mcyclecfg,
                              write_mcyclecfg,

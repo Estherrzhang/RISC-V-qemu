@@ -413,6 +413,10 @@ struct CPUArchState {
     uint32_t scounteren;
     uint32_t mcounteren;
 
+    /* Sscucnt: CPU utilization counter enable */
+    uint32_t mcucnten;
+    uint32_t hcucnten;
+
     uint32_t scountinhibit;
     uint32_t mcountinhibit;
 
