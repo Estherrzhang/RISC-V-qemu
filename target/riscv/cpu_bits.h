@@ -77,6 +77,12 @@
 #define CSR_CYCLE           0xc00
 #define CSR_TIME            0xc01
 #define CSR_INSTRET         0xc02
+
+/* Sscucnt: S/U-mode shadow counters */
+#define CSR_CORECYC         0xc20
+#define CSR_ACTTIME         0xc21
+#define CSR_CORECYCH        0xca0
+#define CSR_ACTTIMEH        0xca1
 #define CSR_HPMCOUNTER3     0xc03
 #define CSR_HPMCOUNTER4     0xc04
 #define CSR_HPMCOUNTER5     0xc05
@@ -269,6 +275,7 @@
 #define CSR_HIDELEG         0x603
 #define CSR_HIE             0x604
 #define CSR_HCOUNTEREN      0x606
+#define CSR_HCUCNTEN        0x620
 #define CSR_HGEIE           0x607
 #define CSR_HTVAL           0x643
 #define CSR_HVIP            0x645
@@ -443,6 +450,13 @@
 
 /* Machine counter configuration registers */
 #define CSR_MCYCLECFG       0x321
+
+/* Sscucnt: CPU Utilization Counter CSRs (addresses TBD, placeholder) */
+#define CSR_MCUCNTEN        0x320
+#define CSR_MCORECYC        0xb20
+#define CSR_MACTTIME        0xb21
+#define CSR_MCORECYCH       0xba0
+#define CSR_MACTTIMEH       0xba1
 #define CSR_MINSTRETCFG     0x322
 
 #define CSR_MHPMEVENT3      0x323
@@ -1405,3 +1419,8 @@ typedef enum RISCVException {
 #define SCONTEXT32    0xFFFF
 #define SCONTEXT64    0xFFFFFFFF
 #endif
+
+/* Sscucnt enable bits */
+#define CUCNTEN_CORECYC     (1U << 0)
+#define CUCNTEN_ACTTIME     (1U << 1)
+#define CUCNTEN_ALL         (CUCNTEN_CORECYC | CUCNTEN_ACTTIME)
